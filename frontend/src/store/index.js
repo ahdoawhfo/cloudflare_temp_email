@@ -120,7 +120,7 @@ export const useGlobalState = createGlobalState(
             /** @type {{ clientID: string, name: string, icon?: string }[]} */
             oauth2ClientIDs: [],
         });
-        const userSettings = ref({
+        const initialUserSettings = {
             /** @type {boolean} */
             fetched: false,
             /** @type {string} */
@@ -135,12 +135,17 @@ export const useGlobalState = createGlobalState(
             new_user_token: null,
             /** @type {null | {domains: string[] | undefined | null, role: string, prefix: string | undefined | null}} */
             user_role: null,
-        });
+        };
+        const userSettings = ref({ ...initialUserSettings });
+        const clearUserSession = () => {
+            userJwt.value = '';
+            userSettings.value = { ...initialUserSettings, fetched: true };
+        };
         const showUserSystem = computed(() =>
             openSettings.value.fetched && !openSettings.value.disableUserSystem
         );
         const showUserMailboxes = computed(() =>
-            showUserSystem.value && !!userJwt.value
+            showUserSystem.value && !!userJwt.value && !!userSettings.value.user_id
         );
         const showAdminPage = computed(() =>
             !!adminAuth.value
@@ -192,6 +197,7 @@ export const useGlobalState = createGlobalState(
             indexTab,
             userOpenSettings,
             userSettings,
+            clearUserSession,
             globalTabplacement,
             useSideMargin,
             useUTCDate,

@@ -14,7 +14,7 @@ const API_BASE = APP_CONFIG.API_BASE || "";
 const {
     loading, auth, jwt, settings, openSettings,
     userOpenSettings, userSettings, announcement,
-    showAuth, adminAuth, showAdminAuth, userJwt, showUserSystem
+    showAuth, adminAuth, showAdminAuth, userJwt, showUserSystem, clearUserSession
 } = useGlobalState();
 
 const instance = axios.create({
@@ -72,7 +72,10 @@ const apiFetch = async (path, options = {}) => {
             showAuth.value = true;
         }
         if (response.status >= 300) {
-            throw new Error(`[${response.status}]: ${response.data?.message || response.data}`);
+            throw Object.assign(new Error(`[${response.status}]: ${response.data?.message || response.data}`), {
+                status: response.status,
+                data: response.data,
+            });
         }
         const data = response.data;
         return data;
@@ -219,27 +222,37 @@ const getUserOpenSettings = async (message) => {
 const getUserSettings = async (message) => {
     if (!openSettings.value.fetched) return;
 
+    const requestJwt = userJwt.value;
+    let renewedJwt;
     try {
-        if (!showUserSystem.value || !userJwt.value) return;
-        const res = await api.fetch("/user_api/settings")
-        Object.assign(userSettings.value, res)
+        if (!showUserSystem.value || !requestJwt) return;
+        const res = await api.fetch("/user_api/settings", { userJwt: requestJwt });
+        if (userJwt.value !== requestJwt) return;
+        Object.assign(userSettings.value, res);
         // auto refresh user jwt
-        if (userSettings.value.new_user_token) {
+        if (res.new_user_token) {
             try {
                 await api.fetch("/user_api/settings", {
-                    userJwt: userSettings.value.new_user_token,
-                })
-                userJwt.value = userSettings.value.new_user_token;
-                console.log("User JWT updated successfully");
+                    userJwt: res.new_user_token,
+                });
+                renewedJwt = res.new_user_token;
             }
             catch (error) {
                 console.error("Failed to update user JWT", error);
             }
         }
     } catch (error) {
+        if (userJwt.value !== requestJwt) return;
+        if (ErrorCode.isUserTokenError(error)) {
+            clearUserSession();
+            return;
+        }
         message?.error(error.message || "error");
     } finally {
-        userSettings.value.fetched = true;
+        if (userJwt.value === requestJwt) {
+            userSettings.value.fetched = true;
+            if (renewedJwt) userJwt.value = renewedJwt;
+        }
     }
 }
 

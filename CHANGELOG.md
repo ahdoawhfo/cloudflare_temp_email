@@ -26,6 +26,7 @@
 
 ### Bug Fixes
 
+- fix: |User Login| Clear invalid user sessions and restore the signed-out homepage during session recovery to prevent repeated 401 notifications.
 - fix: |CI| Create sync Git trees in batches and retry transient GitHub server errors to recover from HTTP 502 during large upstream syncs.
 - fix: |CI| Resolve upstream sync failures caused by conflicting deployment guides and renamed bilingual changelogs, reuse upstream Git objects to reduce upload requests, and support the relocated WASM parser.
 - fix: |CI| Preserve the entire `.github/workflows/` directory during sync with manual-review notices and reject remaining workflow changes before upload, fixing HTTP 403 when creating Git trees with `GITHUB_TOKEN`
