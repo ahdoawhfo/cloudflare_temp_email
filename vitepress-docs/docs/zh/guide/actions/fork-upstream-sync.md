@@ -54,6 +54,8 @@
 
 创建远端提交前，`scripts/upload-sync-tree.py` 检查暂存区。若仍有工作流变更，会在调用 API 前停止并要求人工审查。创建远端 tree 时复用 GitHub fork 网络共享的上游 blob，仅上传本地生成的 blob。远端 tree SHA 必须与本地合并树一致才会创建提交。上传失败或 SHA 不一致时，main 保持原样。离线测试模拟上游对象共享和工作流写入限制。
 
+创建 tree 时先处理删除，再处理写入，每批最多 100 条。Git 对象创建请求达到超时或返回 HTTP 500、502、503、504 时，最多尝试三次。日志会显示当前批次，所有批次完成且最终 tree SHA 匹配后才创建同步提交。
+
 ## 排查 Git tree 上传 HTTP 403
 
 若 `POST /repos/.../git/trees` 报 `Resource not accessible by integration`，但 blob 上传已经成功，检查合并是否改动了 `.github/workflows/`。`contents: write` 不提供工作流写入权限，也不能在 workflow 的 `permissions` 中添加不存在的 `workflows: write` 来解决。

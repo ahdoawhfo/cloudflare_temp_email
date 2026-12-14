@@ -24,6 +24,7 @@
 
 ### Bug Fixes
 
+- fix: |CI| Create sync Git trees in batches and retry transient GitHub server errors to recover from HTTP 502 during large upstream syncs.
 - fix: |CI| Resolve upstream sync failures caused by conflicting deployment guides and renamed bilingual changelogs, reuse upstream Git objects to reduce upload requests, and support the relocated WASM parser.
 - fix: |Inbox| Keep the current message and restore the page and page size when pagination fails
 - fix: |Inbox| Show simple inbox refresh success only after a successful fetch

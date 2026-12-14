@@ -5,6 +5,7 @@ Run: python3 scripts/test-upstream-sync.py
 Requires Git with merge-tree --write-tree.
 No remote writes or deployments. Uses the existing global Git identity.
 """
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -42,6 +43,14 @@ if endpoint.endswith('/blobs'):
     print(git('hash-object', '-w', '--stdin', input=base64.b64decode(payload['content'])).decode().strip())
 elif endpoint.endswith('/trees'):
     payload = json.load(sys.stdin)
+    if len(payload['tree']) > int(os.environ.get('MAX_TREE_ENTRIES', '1000')):
+        sys.exit('gh: Server Error (HTTP 502)')
+    fail_once = Path(os.environ['MOCK_LOG']).with_name('tree-failed')
+    if os.environ.get('FAIL_TREE_ONCE') and not fail_once.exists():
+        fail_once.touch()
+        sys.exit('gh: Server Error (HTTP 502)')
+    if os.environ.get('DENY_TREE'):
+        sys.exit('gh: Resource not accessible by integration (HTTP 403)')
     # contents: write does not let GITHUB_TOKEN change workflow files.
     if any(entry['path'].startswith('.github/workflows/') for entry in payload['tree']):
         sys.exit('gh: Resource not accessible by integration (HTTP 403)')
@@ -56,6 +65,8 @@ elif endpoint.endswith('/trees'):
                 git('cat-file', '-e', sha + '^{blob}')
             mode = entry['mode'] if sha is not None else '0'
             records.append(f'{mode} {sha or "0" * 40}\t{entry["path"]}\0')
+        with open(Path(os.environ['MOCK_LOG']).with_name('trees.jsonl'), 'a') as log:
+            log.write(json.dumps(payload) + '\n')
         git('update-index', '-z', '--index-info', input=''.join(records).encode(), env=env)
         tree = git('write-tree', env=env).decode().strip()
     print('0' * 40 if os.environ.get('BAD_TREE') else tree)
@@ -170,6 +181,36 @@ class SyncTests(unittest.TestCase):
         self.env['BAD_TREE'] = '1'
         self.run_sync(success=False)
         self.assertNotIn('/git/commits', Path(self.env['MOCK_LOG']).read_text())
+
+    def test_tree_upload_batches_and_retries(self):
+        self.git('update-ref', 'refs/remotes/upstream/main', self.head)
+        self.env.update(MAX_TREE_ENTRIES='100', FAIL_TREE_ONCE='1')
+        fixture = self.repo / 'batch-fixture'
+        fixture.mkdir()
+        for index in range(205):
+            (fixture / f'{index:03}.txt').write_text('shared blob\n')
+        self.git('add', 'batch-fixture')
+        self.git('rm', '--cached', 'README.md')
+
+        result = self.run_sync()
+        self.assertIn('HTTP 502); retrying', result.stderr)
+        log_path = Path(self.env['MOCK_LOG'])
+        self.assertEqual(log_path.read_text().count('/git/trees'), 5)
+        payloads = log_path.with_name('trees.jsonl').read_text().splitlines()
+        self.assertEqual(len(payloads), 4)
+        self.assertEqual([len(json.loads(body)['tree']) for body in payloads], [1, 100, 100, 6])
+        self.assertEqual(json.loads(payloads[0])['tree'][0]['path'], 'README.md')
+        self.assertIn('/git/refs/heads/main', log_path.read_text())
+
+    def test_tree_permission_error_is_not_retried(self):
+        self.git('update-ref', 'refs/remotes/upstream/main', self.head)
+        self.env['DENY_TREE'] = '1'
+        result = self.run_sync(success=False)
+        self.assertIn('HTTP 403', result.stderr)
+        log = Path(self.env['MOCK_LOG']).read_text()
+        self.assertEqual(log.count('/git/trees'), 1)
+        self.assertNotIn('/git/commits', log)
+        self.assertNotIn('/git/refs/', log)
 
     def test_binary_executable_symlink_and_deletion(self):
         self.git('update-ref', 'refs/remotes/upstream/main', self.head)

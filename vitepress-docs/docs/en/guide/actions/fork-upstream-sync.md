@@ -56,6 +56,8 @@ Isolated checks cover merge trees, protected files, changelogs, unknown-conflict
 
 Before any API calls, `scripts/upload-sync-tree.py` checks for remaining workflow changes and stops for manual review. It reuses blobs from the fetched upstream commit in GitHub’s shared fork network and uploads locally generated blobs before creating the remote tree. The remote tree SHA must match the local merge tree before committing. Upload failures or SHA mismatches leave main unchanged. Offline tests model the shared upstream objects and restrictions on workflow writes.
 
+Tree creation applies deletions before writes in batches of up to 100 entries. Immutable object requests retry HTTP 500, 502, 503 and 504 or timeouts, with up to three attempts. The log identifies the failing batch. The workflow creates the commit only after all batches succeed and the final tree SHA matches.
+
 ## Troubleshooting HTTP 403 during Git tree upload
 
 If `POST /repos/.../git/trees` returns `Resource not accessible by integration` after successful blob uploads, check whether the merge changes `.github/workflows/`. `contents: write` does not grant workflow-write access, and adding the nonexistent `workflows: write` workflow permission is not a solution.

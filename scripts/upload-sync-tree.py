@@ -6,8 +6,14 @@ Only immutable objects are created here; the workflow updates main separately.
 import base64
 import json
 import os
+import re
 import subprocess
 import sys
+import time
+
+
+TREE_BATCH_SIZE = 100
+API_ATTEMPTS = 3
 
 
 def git(*args):
@@ -15,12 +21,44 @@ def git(*args):
 
 
 def api(resource, payload):
-    return subprocess.check_output(
-        ['gh', 'api', '-X', 'POST',
-         f'repos/{os.environ["TARGET_REPO"]}/git/{resource}',
-         '--input', '-', '--jq', '.sha'],
-        input=json.dumps(payload).encode(),
-    ).decode().strip()
+    command = ['gh', 'api', '-X', 'POST',
+               f'repos/{os.environ["TARGET_REPO"]}/git/{resource}',
+               '--input', '-', '--jq', '.sha']
+    body = json.dumps(payload)
+    for attempt in range(1, API_ATTEMPTS + 1):
+        try:
+            result = subprocess.run(command, input=body, encoding='utf-8',
+                                    capture_output=True, timeout=60)
+        except subprocess.TimeoutExpired:
+            error = 'request timed out'
+            retryable = True
+        else:
+            if result.returncode == 0:
+                sha = result.stdout.strip()
+                if not re.fullmatch('[0-9a-f]{40}', sha):
+                    raise RuntimeError(f'GitHub POST git/{resource} returned an invalid SHA')
+                return sha
+            error = result.stderr.strip() or f'gh exited with status {result.returncode}'
+            retryable = bool(re.search(r'\bHTTP (?:500|502|503|504)\b', error))
+        if not retryable or attempt == API_ATTEMPTS:
+            raise RuntimeError(f'GitHub POST git/{resource} failed: {error}')
+        delay = 2 ** (attempt - 1)
+        print(f'GitHub POST git/{resource}: {error}; retrying in {delay}s', file=sys.stderr)
+        time.sleep(delay)
+
+
+def create_tree(base_tree, entries):
+    # Remove old paths first so a file can be replaced by a directory or vice versa.
+    deletes = [entry for entry in entries if entry['sha'] is None]
+    writes = [entry for entry in entries if entry['sha'] is not None]
+    batches = [group[start:start + TREE_BATCH_SIZE]
+               for group in (deletes, writes)
+               for start in range(0, len(group), TREE_BATCH_SIZE)]
+    for index, batch in enumerate(batches, start=1):
+        print(f'Creating GitHub tree batch {index}/{len(batches)} ({len(batch)} entries)',
+              file=sys.stderr)
+        base_tree = api('trees', {'base_tree': base_tree, 'tree': batch})
+    return base_tree
 
 
 def main():
@@ -70,7 +108,7 @@ def main():
             raise RuntimeError(f'Uploaded blob SHA mismatch: {entry["path"]}')
         uploaded.add(sha)
 
-    remote_tree = api('trees', {'base_tree': base_tree, 'tree': entries})
+    remote_tree = create_tree(base_tree, entries)
     if remote_tree != expected_tree:
         raise RuntimeError('Uploaded tree differs from staged merge; refusing commit')
     print(f'Uploaded {len(uploaded)} local blobs for {len(entries)} tree entries', file=sys.stderr)
@@ -78,4 +116,7 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    try:
+        main()
+    except RuntimeError as error:
+        sys.exit(str(error))
