@@ -8,7 +8,7 @@
 ```bash
 cd worker
 pnpm install
-cp wrangler.toml.template wrangler.toml
+test -e wrangler.toml || cp wrangler.toml.template wrangler.toml
 ```
 
 ## Create KV Cache
@@ -20,13 +20,15 @@ cp wrangler.toml.template wrangler.toml
 Create KV cache through command line, or create it in the Cloudflare console, then copy the corresponding configuration to the `wrangler.toml` file.
 
 ```bash
-wrangler kv:namespace create DEV
+wrangler kv namespace create DEV --binding KV
 ```
 
 ## Modify `wrangler.toml` Configuration File
 
 > [!NOTE] Note
 > For more variable configurations, please check [Worker Variables Documentation](/en/guide/worker-vars)
+
+Before deploying, edit `wrangler.toml`. Under `[[d1_databases]]`, keep `binding = "DB"` and enter the name and ID of the D1 database you created. Set `DOMAINS` and replace the example `JWT_SECRET` with a random value, for example from `openssl rand -hex 32`. If you enable `ADMIN_PASSWORDS` or `PASSWORDS`, choose your own passwords. Set `DEFAULT_DOMAINS` to real defaults from `DOMAINS`, or use `[]` to use all domains in `DOMAINS`.
 
 ```toml
 name = "cloudflare_temp_email"
@@ -101,7 +103,7 @@ database_id = "xxx" # D1 database ID
 ```
 
 > [!NOTE]
-> To keep passwords out of `wrangler.toml`, `ADMIN_PASSWORDS` and `PASSWORDS` can also be set as secrets. A secret is always a string, so enter the list as a JSON array, e.g. `["my-password"]`. A bare `my-password` fails to parse and is treated as an empty list, so the admin console becomes inaccessible, or the site is left without a password.
+> To keep passwords out of `wrangler.toml`, `ADMIN_PASSWORDS` and `PASSWORDS` can also be set as secrets. A secret is always a string, so enter the list as a JSON array, e.g. `["my-password"]`. A bare `my-password` fails to parse: invalid `PASSWORDS` returns `500 / Invalid PASSWORDS configuration` instead of disabling password protection; a JSON parsing failure in `ADMIN_PASSWORDS` prevents admin-password login.
 >
 > ```bash
 > pnpm wrangler secret put ADMIN_PASSWORDS
@@ -116,9 +118,10 @@ database_id = "xxx" # D1 database ID
 Ensure the frontend assets are built to the `frontend/dist` directory.
 
 ```bash
-cd frontend
+cd ../frontend
 pnpm install --no-frozen-lockfile
 pnpm build:pages
+cd ../worker
 ```
 
 Add the following configuration to the `wrangler.toml` file in the `worker` directory.
@@ -147,6 +150,7 @@ The first deployment will prompt you to create a project. For the `production` b
 
 ```bash
 pnpm run deploy
+cd ..
 ```
 
 After successful deployment, you can see the `worker` `url` in the routes, and the console will also output the `worker` `url`.

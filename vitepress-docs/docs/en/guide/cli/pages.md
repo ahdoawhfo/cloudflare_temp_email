@@ -3,24 +3,23 @@
 > [!warning] Notice
 > Choose one of the following methods
 
+Run either Pages deployment method from the repository root.
+
 ## Deploy Worker with Frontend Assets
 
-Refer to [Deploy Worker](/en/guide/cli/worker#deploy-worker-with-frontend-optional)
+For the Worker assets method, start with the complete [Worker deployment guide](./worker), including the optional frontend build. Continue through its deployment step from the `worker` directory.
 
 ## Separate Frontend and Backend Deployment
 
-> [!warning] Important: SPA Mode
-> This project is a Single-Page Application (SPA). If you deploy manually via the Cloudflare dashboard, **you must set "Not Found handling" to `Single-page application (SPA)` in the advanced options**, otherwise refreshing the page or directly accessing sub-paths like `/admin` will return a 404 error.
-> When deploying via CLI (`wrangler pages deploy`), this is handled automatically and no extra configuration is needed.
->
-> ![pages spa setting](/ui_install/pages-spa-setting.jpg)
+> [!NOTE] SPA
+> Pages serves the root `index.html` for unmatched routes such as `/admin` when no matching asset or custom 404 page exists. A top-level `404.html` disables that fallback. [Cloudflare Pages](https://developers.cloudflare.com/pages/configuration/serving-pages/#single-page-application-spa-rendering)
 
 The first deployment will prompt you to create a project. For the `production` branch, enter `production`.
 
 ```bash
 cd frontend
 pnpm install
-cp .env.example .env.prod
+test -e .env.prod || cp .env.example .env.prod
 ```
 
 Modify the `.env.prod` file.
@@ -29,7 +28,7 @@ Change `VITE_API_BASE` to the `worker` `url` created in the previous step. Do no
 
 For example: `VITE_API_BASE=https://xxx.xxx.workers.dev`
 
-Set the frontend default language with `VITE_DEFAULT_LANG`. Supported values are `zh`, `en`, `es`, `pt-BR`, `ja`, and `de`; an unset or invalid value falls back to `zh`.
+Set the frontend default language with `VITE_DEFAULT_LANG`. Supported language codes: `zh`, `zh-Hant`, `en`, `es`, `pt-BR`, `ja`, `de`, `ar`, `fr`, `ru`, `it`. If the value is unset or invalid, the default is `zh`.
 
 For example: `VITE_DEFAULT_LANG=en`
 

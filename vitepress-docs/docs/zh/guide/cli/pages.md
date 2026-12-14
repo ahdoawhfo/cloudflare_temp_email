@@ -3,24 +3,23 @@
 > [!warning] 注意
 > 下面几种方式选择一种即可
 
+在仓库根目录执行所选的 Pages 部署方式。
+
 ## 部署带有前端资源的 Worker
 
-参考 [部署 Worker](/zh/guide/cli/worker#部署带有前端页面的-worker-可选)
+如将前端资源随 Worker 部署，请从完整的[部署 Worker 指南](./worker)开始，完成其中的可选前端构建后，回到 `worker` 目录执行部署。
 
 ## 前后端分离部署
 
-> [!warning] 重要：SPA 模式
-> 本项目是单页应用（SPA）。如果你通过 Cloudflare 控制台手动上传部署，**必须在高级选项中将「未找到处理」设置为 `Single-page application (SPA)`**，否则刷新页面或直接访问 `/admin` 等子路径时会返回 404。
-> 通过 CLI（`wrangler pages deploy`）部署时会自动处理，无需额外配置。
->
-> ![pages spa setting](/ui_install/pages-spa-setting.jpg)
+> [!NOTE] SPA
+> 当请求路径（例如 `/admin`）没有匹配的静态资源或自定义 404 页面时，Pages 会回退到根目录的 `index.html`。根目录存在 `404.html` 时不会回退。 [Cloudflare Pages](https://developers.cloudflare.com/pages/configuration/serving-pages/#single-page-application-spa-rendering)
 
 第一次部署会提示创建项目, `production` 分支请填写 `production`
 
 ```bash
 cd frontend
 pnpm install
-cp .env.example .env.prod
+test -e .env.prod || cp .env.example .env.prod
 ```
 
 修改 `.env.prod` 文件
@@ -29,7 +28,7 @@ cp .env.example .env.prod
 
 例如: `VITE_API_BASE=https://xxx.xxx.workers.dev`
 
-可通过 `VITE_DEFAULT_LANG` 设置前端默认语言，支持 `zh`、`en`、`es`、`pt-BR`、`ja`、`de`，未配置或配置无效时使用 `zh`。
+可通过 `VITE_DEFAULT_LANG` 设置前端默认语言，支持 `zh`、`zh-Hant`、`en`、`es`、`pt-BR`、`ja`、`de`、`ar`、`fr`、`ru`、`it`，未配置或配置无效时使用 `zh`。
 
 例如: `VITE_DEFAULT_LANG=en`
 

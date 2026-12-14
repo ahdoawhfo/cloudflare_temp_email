@@ -1,9 +1,11 @@
 import { Context } from "hono";
 import { CONSTANTS } from "../constants";
 import { AdminWebhookSettings, WebhookSettings, RawMailRow } from "../models";
-import { commonParseMail, sendWebhook, compileWebhookFilter } from "../common";
+import { sendWebhook, compileWebhookFilter } from "../common";
+import { commonParseMail } from "../utils/mail_parser";
 import { resolveRawEmail } from "../gzip";
 import { getWebhookAttachments } from '../utils/webhook';
+import { validateOutboundUrl } from '../utils/ssrf';
 import i18n from "../i18n";
 
 async function getWebhookSettings(c: Context<HonoCustomType>): Promise<Response> {
@@ -30,6 +32,12 @@ async function saveWebhookSettings(c: Context<HonoCustomType>): Promise<Response
     const adminSettings = await c.env.KV.get<AdminWebhookSettings>(CONSTANTS.WEBHOOK_KV_SETTINGS_KEY, "json");
     if (adminSettings?.enableAllowList && !adminSettings?.allowList.includes(address)) {
         return c.text(msgs.WebhookNotAllowedForUserMsg, 403);
+    }
+    // Only validate on enable, so a legacy blocked URL can still be
+    // saved while disabled (turned off); test/delivery always validate.
+    if (settings.enabled) {
+        const urlError = validateOutboundUrl(settings.url);
+        if (urlError) return c.text(urlError, 400);
     }
     try {
         compileWebhookFilter(settings.filter);
@@ -66,7 +74,7 @@ async function checkWebhookFilter(c: Context<HonoCustomType>): Promise<Response>
         `SELECT * FROM raw_mails WHERE address = ? ORDER BY RANDOM() LIMIT 1`
     ).bind(address).first<RawMailRow>();
     if (!mailRow) return c.text(msgs.MailNotFoundMsg, 404);
-    const raw = await resolveRawEmail(mailRow);
+    const raw = await resolveRawEmail(c.env.DB, mailRow);
     const parsedEmail = await commonParseMail({ rawEmail: raw });
     try {
         return c.json({ success: true, matched: match(parsedEmail, address) });
@@ -95,7 +103,7 @@ async function testWebhookSettings(c: Context<HonoCustomType>): Promise<Response
     if (requestedMailId !== undefined && !mailRow) {
         return c.text(msgs.MailNotFoundMsg, 404);
     }
-    const raw = mailRow ? await resolveRawEmail(mailRow) : "";
+    const raw = mailRow ? await resolveRawEmail(c.env.DB, mailRow) : "";
     const parsedEmailContext: ParsedEmailContext = { rawEmail: raw };
     const parsedEmail = await commonParseMail(parsedEmailContext);
     const res = await sendWebhook(settings, {

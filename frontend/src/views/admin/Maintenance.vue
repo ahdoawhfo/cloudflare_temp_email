@@ -6,7 +6,7 @@ import { CleaningServicesFilled, AddFilled, DeleteFilled } from '@vicons/materia
 import { useGlobalState } from '../../store'
 import { api } from '../../api'
 
-const { loading } = useGlobalState()
+const { loading, openSettings } = useGlobalState()
 const message = useMessage()
 const cleanupModel = ref({
     enableMailsAutoCleanup: false,
@@ -184,6 +184,14 @@ onMounted(async () => {
                                 {{ t('cleanupNow') }}
                             </n-button>
                         </n-form-item-row>
+                        <n-form-item-row v-if="openSettings.enableAddressExpiry" :label="t('expiredAddressLabel')">
+                            <n-button @click="cleanup('expiredAddress', 0)">
+                                <template #icon>
+                                    <n-icon :component="CleaningServicesFilled" />
+                                </template>
+                                {{ t('cleanupNow') }}
+                            </n-button>
+                        </n-form-item-row>
                     </n-form>
                 </n-tab-pane>
                 <n-tab-pane name="custom_sql" :tab="t('customSqlCleanup')">
@@ -244,6 +252,6 @@ onMounted(async () => {
 }
 
 .sql-input {
-    text-align: left;
+    text-align: start;
 }
 </style>

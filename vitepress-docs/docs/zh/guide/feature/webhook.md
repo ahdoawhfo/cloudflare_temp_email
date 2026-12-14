@@ -3,7 +3,11 @@
 > [!NOTE]
 > 如果要使用 webhook，请先绑定 `KV` 并且 `worker` 变量配置 `ENABLE_WEBHOOK = true`
 >
-> 如果你想 webhook 的解析邮件能力更强，参考 [配置 worker 使用 wasm 解析邮件](/zh/guide/feature/mail_parser_wasm_worker)
+> 如果你想 webhook 的解析邮件能力更强，参考 [配置 worker 使用 wasm 解析邮件](./mail_parser_wasm_worker)
+
+## Webhook URL 限制
+
+Webhook URL 必须是公网 `http`/`https` 地址，且不能包含内嵌凭据。启用、测试或实际发送时，localhost、私有地址、链路本地地址（包括云元数据地址）及其他特殊用途 IP 都会被拒绝。请求不跟随重定向：如果旧 URL 依赖跳转，请改成最终地址。已关闭的旧 Webhook 即使 URL 被新规则拦截也可以保存（关闭），但重新启用前必须先修正 URL。单个 Webhook 发送失败不会阻止同一封邮件的其他 Webhook 发送。
 
 ## 前提条件
 
@@ -209,7 +213,7 @@ Body 中可以将附件链接直接插入最终文本：
 
 例如返回 `{"attachments":[{"filename":"a.png","mimeType":"image/png","url":"https://temp-email-api.example.com/open_api/a/123/0/..."}]}`。无附件时为 `[]`。附件链接使用 `BACKEND_URL`，接收端可直接使用每项 `url`；附件序号也参与签名，不能修改路径读取其他附件。链接本身是临时访问凭证，请使用 HTTPS 传输并避免公开分享。
 
-要获取 url 需要配置 worker 的 `FRONTEND_URL` 为你的前端地址，或者你可以通过 `id` 自己拼接 url = `${FRONTEND_URL}?mail_id=${id}`
+要获取 url 需要配置 worker 的 `FRONTEND_URL` 为你的前端地址，或者你可以通过 `id` 自己拼接 url = `FRONTEND_URL + "?mail_id=" + id`
 
 ```json
 {
@@ -224,7 +228,7 @@ Body 中可以将附件链接直接插入最终文本：
     "attachments": ${attachments},
     "aiExtractType": "${aiExtractType}",
     "aiExtractResult": "${aiExtractResult}",
-    "aiExtractResultText": "${aiExtractResultText}",
+    "aiExtractResultText": "${aiExtractResultText}"
 }
 ```
 

@@ -11,7 +11,7 @@ worker 默认的 `worker.dev` 域名的证书是不被 telegram 支持的，配�
 >
 > 如果不需要 Telegram Bot, 可跳过此步骤
 >
-> 如果你想 Telegram 的解析邮件能力更强，参考 [配置 worker 使用 wasm 解析邮件](/zh/guide/feature/mail_parser_wasm_worker)
+> 如果你想 Telegram 的解析邮件能力更强，参考 [配置 worker 使用 wasm 解析邮件](./mail_parser_wasm_worker)
 
 ## Telegram Bot 配置
 
@@ -28,6 +28,14 @@ cd worker
 pnpm wrangler secret put TELEGRAM_BOT_TOKEN
 ```
 
+### Webhook 请求校验 {#webhook-authentication}
+
+将独立的 `TELEGRAM_WEBHOOK_SECRET` 保存为 Worker Secret。密钥长度为 1–256 个字符，只允许英文字母、数字、下划线和连字符，可以用 32 字节随机值的十六进制表示。新 Bot 先配置密钥，再点击 **初始化**。
+
+未设置此 Secret 或值为空字符串时，已有 Bot 按原流程运行。要启用校验，请设置 Worker Secret，再点击 **初始化**。也可以先通过 Telegram 的 `setWebhook` 用同一个 `secret_token` 重新注册现有 URL，再设置 Worker Secret。请保留待推送消息，不设置 `drop_pending_updates`。切换期间，密钥缺失或不匹配的推送可能收到 HTTP 401。Telegram 会重试失败的推送，未送达的更新最多保留 24 小时。
+
+[Telegram Bot API](https://core.telegram.org/bots/api#setwebhook)
+
 ## Bot
 
 - 可设置白名单用户
@@ -41,7 +49,7 @@ pnpm wrangler secret put TELEGRAM_BOT_TOKEN
 > [!NOTE]
 > 此功能从 v1.2.0 版本开始支持
 
-Telegram Bot 支持中英文切换，用户可以通过 `/lang` 命令设置语言偏好。
+用户可通过 `/lang <语言代码>` 设置语言偏好。 `zh`、`zh-Hant`、`en`、`es`、`pt-BR`、`ja`、`de`、`ar`、`fr`、`ru`、`it`.
 
 ### 启用语言切换
 
@@ -85,7 +93,7 @@ Telegram Bot 支持 **每用户独立推送**，用户绑定地址后，该地�
 > [!NOTE]
 > 此功能从 v1.5.0 版本开始支持
 
-配置 `ENABLE_TG_PUSH_ATTACHMENT = true` 后，邮件附件会随推送一起发送到 Telegram。
+设置 `ENABLE_TG_PUSH_ATTACHMENT = true` 后，附件会通过 Telegram 媒体组发送。媒体组至少需要两个文件；单个附件或最后只剩一个的批次目前不会发出。
 
 - 单个附件大小限制 50MB（Telegram Bot API 限制），超过的附件会被跳过
 - 多附件通过 `sendMediaGroup` 批量发送，每批最多 6 个
@@ -97,7 +105,7 @@ Telegram Bot 支持 **每用户独立推送**，用户绑定地址后，该地�
 
 ### UI 部署
 
-其他步骤参考 [UI 部署](/zh/guide/cli/pages) 中的 `前后端分离部署`
+修改下方的 `telegram-frontend.zip` 后，参照 [Pages 控制台上传步骤](/zh/guide/ui/pages) 部署该压缩包。
 
 > [!NOTE]
 > 从这里下载 zip, [telegram-frontend.zip](https://github.com/dreamhunter2333/cloudflare_temp_email/releases/latest/download/telegram-frontend.zip)
@@ -111,10 +119,33 @@ Telegram Bot 支持 **每用户独立推送**，用户绑定地址后，该地�
 ```bash
 cd frontend
 pnpm install
-cp .env.example .env.prod
-# 修改 .env.prod 文件，设置 VITE_IS_TELEGRAM=true
-# --project-name 可以单独为 mini app 创建一个 pages, 你也可以公用一个 pages，但是可能遇到 js 加载不了的问题
-pnpm run deploy:telegram --project-name=<你的项目名称>
+```
+
+首次部署时，从 `.env.example` 创建 `frontend` 中的 `.env.prod`。请选择适合当前终端的命令。
+
+```bash
+# macOS, Linux, Git Bash
+test -e .env.prod || cp .env.example .env.prod
+```
+
+```powershell
+# Windows PowerShell
+if (-not (Test-Path -LiteralPath .env.prod)) {
+    Copy-Item -LiteralPath .env.example -Destination .env.prod
+}
+```
+
+构建前编辑 `.env.prod`，设置 `VITE_IS_TELEGRAM=true`，并将示例 `VITE_API_BASE` 替换为已部署 Worker 的 HTTPS 地址，末尾不加斜杠。
+
+```dotenv
+VITE_IS_TELEGRAM=true
+VITE_API_BASE=https://temp-email-api.example.com
+```
+
+将 `YOUR_TELEGRAM_PAGES_PROJECT` 替换为小程序专用的 Pages 项目名。 将小程序专用 Pages 项目的生产分支设为 `production`。下面两种部署命令都指向该分支。
+
+```bash
+pnpm run deploy:telegram --project-name=YOUR_TELEGRAM_PAGES_PROJECT
 ```
 
 > [!WARNING]
@@ -122,6 +153,7 @@ pnpm run deploy:telegram --project-name=<你的项目名称>
 > 请在 `.env.prod` 文件中手动设置 `VITE_IS_TELEGRAM=true`，然后使用普通的 build 命令代替：
 > ```bash
 > pnpm run build
+> pnpm exec wrangler pages deploy ./dist --branch production --project-name=YOUR_TELEGRAM_PAGES_PROJECT
 > ```
 
 - 部署完成后，请在 admin 后台的 `设置` -> `电报小程序` 页面 `电报小程序 URL` 中填写网页 URL。

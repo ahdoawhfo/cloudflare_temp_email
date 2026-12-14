@@ -1,6 +1,7 @@
 import { Context } from 'hono'
 
-import { commonParseMail, handleMailListQuery, updateAddressUpdatedAt } from '../common'
+import { handleMailListQuery, updateAddressUpdatedAt } from '../common'
+import { commonParseMail } from '../utils/mail_parser'
 import { resolveRawEmailRow } from '../gzip'
 
 const toParsedMailRow = async (row: Record<string, unknown>): Promise<Record<string, unknown>> => {
@@ -33,9 +34,11 @@ const listParsedMails = async (c: Context<HonoCustomType>) => {
         [address], limit, offset
     );
     if (listRes.status !== 200) return listRes;
-    const { results, count } = await listRes.json() as { results: Record<string, unknown>[], count: number };
+    const { results, ...pagination } = await listRes.json() as {
+        results: Record<string, unknown>[];
+    } & ({ count: number } | { hasMore: boolean });
     const parsed = await Promise.all(results.map(toParsedMailRow));
-    return c.json({ results: parsed, count });
+    return c.json({ results: parsed, ...pagination });
 };
 
 const getParsedMail = async (c: Context<HonoCustomType>) => {
@@ -45,7 +48,7 @@ const getParsedMail = async (c: Context<HonoCustomType>) => {
         `SELECT * FROM raw_mails where id = ? and address = ?`
     ).bind(mail_id, address).first();
     if (!row) return c.json(null);
-    const resolved = await resolveRawEmailRow(row);
+    const resolved = await resolveRawEmailRow(c.env.DB, row);
     return c.json(await toParsedMailRow(resolved as Record<string, unknown>));
 };
 

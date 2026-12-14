@@ -9,7 +9,7 @@
 创建/登录成功后，**Address JWT** 会显示在前端界面上，可直接复制。用户需要提供给 Agent：
 
 1. **Address JWT** — 从前端界面复制
-2. **API 地址** — 与前端同源，如 `https://mail.example.com`
+2. **API 地址** — 前后端分开部署时使用 Worker 地址。前端同源代理 API 时使用前端地址。
 3. *(可选)* **站点密码** — 仅当部署启用了 `x-custom-auth` 时需要
 
 ### 凭证持久化
@@ -25,6 +25,8 @@
 ```
 
 首次使用时如果文件存在则直接读取，不存在则向用户索要后保存。每次请求前通过 `GET /api/settings` 校验 JWT，若返回 `401` 则提示用户 JWT 已过期并更新文件。
+
+`GET /api/settings` 返回非空 `new_address_token` 时，请更新保存的邮箱 JWT。
 
 ## 为什么需要 `parsed_mail` API
 
@@ -47,7 +49,7 @@
   "id": 42,
   "message_id": "<...>",
   "source": "noreply@foo.com",
-  "to": "abc@yourdomain.com",
+  "address": "abc@yourdomain.com",
   "created_at": "2026-04-21 10:00:00",
   "sender":  "Foo <noreply@foo.com>",
   "subject": "Your code is 123456",
@@ -65,7 +67,7 @@
 
 - `Authorization: Bearer <JWT>` — 所有 `/api/*` 请求必须携带
 - `x-custom-auth: <SITE_PASSWORD>` — 仅当站点启用了私有密码
-- `x-lang: en` 或 `zh` — 可选，报错信息语言
+- `x-lang` — 可选，用于指定错误消息的语言。支持的语言代码： `zh`, `zh-Hant`, `en`, `es`, `pt-BR`, `ja`, `de`, `ar`, `fr`, `ru`, `it`
 
 ::: warning 不要把 Address JWT 当 User JWT 用
 Address JWT 走 `Authorization: Bearer`，用户 JWT 走 `x-user-token`，两种凭证不可混用，否则返回 `401 InvalidAddressCredentialMsg`。
@@ -75,8 +77,10 @@ Address JWT 走 `Authorization: Bearer`，用户 JWT 走 `x-user-token`，两种
 
 ### 1. 自检 JWT
 
+示例通过环境变量 `SITE_PASSWORD` 读取可选的站点密码。
+
 ```bash
-curl -s "$BASE/api/settings" -H "Authorization: Bearer $JWT"
+curl -s "$BASE/api/settings" -H "Authorization: Bearer $JWT" -H "x-custom-auth: ${SITE_PASSWORD:-}"
 # → { "address": "abc123@example.com", "send_balance": 0 }
 ```
 
@@ -86,7 +90,7 @@ curl -s "$BASE/api/settings" -H "Authorization: Bearer $JWT"
 
 ```bash
 curl -s "$BASE/api/parsed_mails?limit=20&offset=0" \
-  -H "Authorization: Bearer $JWT"
+  -H "Authorization: Bearer $JWT" -H "x-custom-auth: ${SITE_PASSWORD:-}"
 ```
 
 ### 3. 发送邮件
@@ -117,7 +121,7 @@ curl -s "$BASE/api/parsed_mails?limit=20&offset=0" \
 
 ```bash
 curl -s -X POST "$BASE/api/send_mail" \
-  -H "Authorization: Bearer $JWT" \
+  -H "Authorization: Bearer $JWT" -H "x-custom-auth: ${SITE_PASSWORD:-}" \
   -H "Content-Type: application/json" \
   -d '{"from_name":"","to_mail":"someone@example.com","to_name":"","subject":"Test","content":"Hello","is_html":false}'
 ```
@@ -162,18 +166,32 @@ async function parseRaw(raw) {
         attachments: (p.attachments || []).map(a => ({
             filename: a.filename || a.contentId || '',
             mimeType: a.mimeType || '',
-            size: a.content?.length ?? 0,
+            size: a.content?.byteLength ?? 0,
         })),
     };
 }
 
-const row = await (await fetch(`${BASE}/api/mail/${id}`, {
-    headers: { Authorization: `Bearer ${JWT}` },
-})).json();
+// Set MAIL_API_BASE, ADDRESS_JWT and MAIL_ID in the Node.js process environment.
+// Set SITE_PASSWORD only if the site requires a password.
+const { MAIL_API_BASE, ADDRESS_JWT, MAIL_ID, SITE_PASSWORD } = process.env;
+if (!MAIL_API_BASE || !ADDRESS_JWT || !MAIL_ID || !/^[1-9]\d*$/.test(MAIL_ID)) {
+    throw new Error("Set MAIL_API_BASE, ADDRESS_JWT and a positive MAIL_ID");
+}
+
+const base = MAIL_API_BASE.replace(/\/+$/, "");
+const response = await fetch(`${base}/api/mail/${MAIL_ID}`, {
+    headers: {
+        Authorization: `Bearer ${ADDRESS_JWT}`,
+        ...(SITE_PASSWORD ? { "x-custom-auth": SITE_PASSWORD } : {}),
+    },
+});
+if (!response.ok) throw new Error(`Mail request failed: ${response.status}`);
+const row = await response.json();
+if (!row) throw new Error(`Mail ${MAIL_ID} not found`);
 const parsed = await parseRaw(row.raw);
 ```
 
-需要附件字节时直接用 `postal-mime`——`parsed.attachments[i].content` 是 `Uint8Array`。
+如需附件字节，请使用 `PostalMime.parse(raw)` 的原始结果。上面的 `parseRaw` 只返回元数据。
 
 ## 轮询纪律
 
@@ -195,11 +213,16 @@ npx skills add dreamhunter2333/cloudflare_temp_email --skill cf-temp-mail-agent-
 npx skills add dreamhunter2333/cloudflare_temp_email --skill cf-temp-mail-agent-mail -g
 
 # 方式 2：npx degit 拷贝到你的 agent skills 目录
-npx degit dreamhunter2333/cloudflare_temp_email/skills/cf-temp-mail-agent-mail <your-agent-skills-dir>/cf-temp-mail-agent-mail
+SKILL_INSTALL_DIR="$HOME/.agents/skills" # Adjust for your agent if needed
+mkdir -p "$SKILL_INSTALL_DIR"
+npx degit "dreamhunter2333/cloudflare_temp_email/skills/cf-temp-mail-agent-mail#main" "$SKILL_INSTALL_DIR/cf-temp-mail-agent-mail"
 
 # 方式 3：克隆后复制
-git clone --depth 1 https://github.com/dreamhunter2333/cloudflare_temp_email.git /tmp/cf-temp-mail
-cp -r /tmp/cf-temp-mail/skills/cf-temp-mail-agent-mail <your-agent-skills-dir>/
+SKILL_INSTALL_DIR="$HOME/.agents/skills" # Adjust for your agent if needed
+SKILL_SOURCE_DIR=$(mktemp -d)
+git clone --depth 1 https://github.com/dreamhunter2333/cloudflare_temp_email.git "$SKILL_SOURCE_DIR"
+mkdir -p "$SKILL_INSTALL_DIR"
+cp -R "$SKILL_SOURCE_DIR/skills/cf-temp-mail-agent-mail" "$SKILL_INSTALL_DIR/"
 ```
 
 详情见 [SKILL.md](https://github.com/dreamhunter2333/cloudflare_temp_email/blob/main/skills/cf-temp-mail-agent-mail/SKILL.md)。

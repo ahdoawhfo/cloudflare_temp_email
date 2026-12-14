@@ -1,61 +1,58 @@
 # Release Notes Template
 
-Release notes body 使用以下格式，内容从 CHANGELOG.md 的对应版本段落提取：
+根据中英文更新日志和已合并 PR 提炼发布摘要。保留现有分类和 `- 类型: |模块| 描述` 格式，只合并同类内容、缩短条目，不改写成分主题的长段落。
 
 ```markdown
-## What's Changed
+## 中文
 
 ### Features
 
-- feat: |模块| 描述
-  - 设置对应环境变量开启。
-  - 启用前执行对应迁移 SQL，或在已验证的 Admin 数据库页面升级；不使用此可选功能可跳过。
-  - 简述启用后的行为。
+- feat: |模块| 一条概括同类功能及其效果。
+- feat: |模块| 可选功能及其默认状态，见[配置文档](发布文档链接)。
 
 ### Bug Fixes
 
-- fix: |模块| 描述
-
-### Testing
-
-- test: |模块| 描述
+- fix: |模块| 一条说明合并后的修复。
 
 ### Improvements
 
-- style/refactor/perf/docs: |模块| 描述
+- docs: |模块| 一条说明合并后的改进。
 
-<details>
-<summary>English</summary>
+### Breaking Changes
+
+- fix: |模块| 必须采取操作的变更及受影响范围。
+  - 升级操作：写明适用条件和必需步骤。
+
+## English
 
 ### Features
 
-- feat: |Module| Description
-  - Set the corresponding environment variable to enable it.
-  - Before enabling it, apply the migration SQL or use the verified Admin database-upgrade action; skip it if the optional feature is unused.
-  - Briefly describe the enabled behavior.
+- feat: |Module| Summarize the related changes in one bullet.
+- feat: |Module| Optional feature and its default state; see the [configuration guide](release-documentation-link).
 
-<!-- Copy the remaining matching English changelog sections here. -->
+### Bug Fixes
 
-</details>
+- fix: |Module| Summarize the combined fix in one bullet.
 
-### [更新或者部署网页不生效请如图勾选清理缓存](https://github.com/dreamhunter2333/cloudflare_temp_email/discussions/487)
+### Improvements
 
-<details>
-<summary>PRs</summary>
+- docs: |Module| Summarize the combined improvement in one bullet.
 
-* PR title by @author in https://github.com/dreamhunter2333/cloudflare_temp_email/pull/NUMBER
+### Breaking Changes
 
-</details>
+- fix: |Module| Breaking change and affected deployments.
+  - Required action: state who must act and what they must do.
+
+## Contributors and pull requests
+
+<Credit contributors and link the related PRs together by topic.>
+
+[更新或部署后刷新缓存 · Clear the frontend cache after updating](https://github.com/dreamhunter2333/cloudflare_temp_email/discussions/487)
 
 **Full Changelog**: https://github.com/dreamhunter2333/cloudflare_temp_email/compare/vOLD...vNEW
 ```
 
-## Notes
-
-- Sections without entries should be omitted
-- For features requiring migrations, use three concise sub-bullets under each feature: switch, database changes, functionality, without heading-like labels on the lines. Replace guidance with verified variables, release-tag-pinned SQL links and supported UI actions. Do not add a shared Database Changes section. Features without migrations do not need this format.
-- Verify whether each migration is optional or mandatory from actual feature dependencies. Preserve any separate Breaking Changes entries and provide matching Chinese and English upgrade notes.
-- PRs section uses `<details>` to collapse by default
-- PRs are sorted by PR number ascending
-- The cache clearing discussion link is always included
-- Release title and tag use format `vX.Y.Z`
+- 中英文均直接展开，分类、条目与升级提示保持对应。省略无内容的标题。
+- 每条尽量一句；不能合并的改动分开写。不要逐项复制 CHANGELOG，也不要按 PR 编号逐个解释。
+- 可选功能只保留单条和文档链接，不展开配置或迁移。仅 Breaking Changes 单独分类，并用子条目写必需操作；没有就省略该分类。
+- Release 标题与标签使用 `vX.Y.Z`。

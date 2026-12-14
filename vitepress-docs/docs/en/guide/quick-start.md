@@ -1,10 +1,19 @@
 # Quick Start
 
+## Deploy with an AI agent {#deploy-with-an-ai-agent}
+
+Copy this prompt into your AI agent:
+
+```text
+Help me deploy Cloudflare Temp Email using this guide: list what I need first, then share the frontend and API URLs and the verification results after deployment.
+https://temp-mail-docs.awsl.uk/en/guide/quick-start
+```
+
 ## Before You Begin
 
 > [!IMPORTANT] A domain is required first
 > This project relies on Cloudflare Email Routing to receive emails, so **a domain is a hard prerequisite for deployment**.
-> You must already own a domain (apex or subdomain) hosted on Cloudflare DNS, with Email Routing enabled and the corresponding email DNS records provisioned. After the Worker is deployed, bind a Catch-all rule to that Worker. Without both steps, **mail will not be received and verification flows will fail**.
+> Enable Cloudflare Email Routing and provision its DNS records. After deploying the Worker, route mail to it. See [Email Routing](./email-routing) for apex and subdomain routes.
 > See [Cloudflare Email Routing](/en/guide/email-routing) for the full setup.
 
 You need a `good network environment` and a `Cloudflare account`. Open the [Cloudflare Dashboard](https://dash.cloudflare.com/)

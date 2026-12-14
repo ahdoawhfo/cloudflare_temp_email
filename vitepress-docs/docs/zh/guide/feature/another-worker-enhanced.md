@@ -55,7 +55,7 @@ export default class extends WorkerEntrypoint<Env> {
         //     from: string | undefined | null,
         //     to: string | undefined | null,
         //     rawEmail: string | undefined | null,
-        //     headers: Map<string, string>,
+        //     headers: Record<string, string>,
         // }
         // ... todo ...
     }
@@ -94,6 +94,8 @@ service = "auth-inbox"
 
 ### 通过 wrangler.toml 配置
 
+请将这些变量加入 `wrangler.toml` 已有的 `[vars]` 表。
+
 ```toml
 ENABLE_ANOTHER_WORKER = true
 ANOTHER_WORKER_LIST ="""
@@ -102,7 +104,7 @@ ANOTHER_WORKER_LIST ="""
         "binding":"AUTH_INBOX",
         "method":"rpcEmail",
         "keywords":[
-            "验证码","激活码","激活链接","确认链接","验证邮箱","确认邮件","账号激活","邮件验证","账户确认","安全码","认证码","安全验证","登陆码","确认码","启用账户","激活账户","账号验证","注册确认",
+            "验证码","驗證碼","激活码","激活链接","确认链接","验证邮箱","确认邮件","账号激活","邮件验证","账户确认","安全码","认证码","安全验证","登陆码","确认码","启用账户","激活账户","账号验证","注册确认",
             "account","activation","verify","verification","activate","confirmation","email","code","validate","registration","login","code","expire","confirm"
         ]
     }
@@ -128,7 +130,7 @@ ANOTHER_WORKER_LIST ="""
         "binding":"AUTH_INBOX",
         "method":"rpcEmail",
         "keywords":[
-            "验证码","激活码","激活链接","确认链接","验证邮箱","确认邮件","账号激活","邮件验证","账户确认","安全码","认证码","安全验证","登陆码","确认码","启用账户","激活账户","账号验证","注册确认",
+            "验证码","驗證碼","激活码","激活链接","确认链接","验证邮箱","确认邮件","账号激活","邮件验证","账户确认","安全码","认证码","安全验证","登陆码","确认码","启用账户","激活账户","账号验证","注册确认",
             "account","activation","verify","verification","activate","confirmation","email","code","validate","registration","login","code","expire","confirm"
         ]
     }
