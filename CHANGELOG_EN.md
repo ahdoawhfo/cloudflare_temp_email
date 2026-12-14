@@ -24,6 +24,7 @@
 
 ### Bug Fixes
 
+- fix: |CI| Resolve upstream sync failures caused by conflicting deployment guides and renamed bilingual changelogs, reuse upstream Git objects to reduce upload requests, and support the relocated WASM parser.
 - fix: |Inbox| Keep the current message and restore the page and page size when pagination fails
 - fix: |Inbox| Show simple inbox refresh success only after a successful fetch
 - fix: |Mail Reader| Sanitize Shadow DOM email previews when remote images are allowed

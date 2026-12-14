@@ -2,7 +2,7 @@
 """Offline sync regression checks; uses temporary clones and mocked gh.
 
 Run: python3 scripts/test-upstream-sync.py
-Requires Git with merge-tree --write-tree and fetched upstream/main.
+Requires Git with merge-tree --write-tree.
 No remote writes or deployments. Uses the existing global Git identity.
 """
 import os
@@ -78,8 +78,6 @@ class SyncTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.repo = Path(self.temp.name) / 'repo'
         subprocess.run(['git', 'clone', '--shared', '--quiet', str(ROOT), str(self.repo)], check=True)
-        self.git('fetch', '--quiet', str(ROOT),
-                 'refs/remotes/upstream/main:refs/remotes/upstream/main')
         self.head = self.git('rev-parse', 'HEAD')
         bin_dir = Path(self.temp.name) / 'bin'
         bin_dir.mkdir()
@@ -89,15 +87,17 @@ class SyncTests(unittest.TestCase):
         remote = Path(self.temp.name) / 'remote.git'
         subprocess.run(['git', 'init', '--bare', '--quiet', str(remote)], check=True)
         self.git('push', '--quiet', str(remote), 'HEAD:refs/heads/main')
-        (self.repo / 'scripts').mkdir(exist_ok=True)
-        (self.repo / 'scripts/upload-sync-tree.py').write_text(
-            (ROOT / 'scripts/upload-sync-tree.py').read_text())
         self.env = dict(os.environ, PATH=f'{bin_dir}:{os.environ["PATH"]}',
                         MOCK_LOG=str(Path(self.temp.name) / 'gh.log'), MOCK_REMOTE=str(remote),
                         TARGET_REPO='test/fork', UPSTREAM_REPO='test/upstream')
 
     def run_sync(self, success=True):
         self.git('push', '--quiet', '--force', self.env['MOCK_REMOTE'], 'HEAD:refs/heads/main')
+        # Model GitHub's shared fork network: upstream objects already exist.
+        self.git('push', '--quiet', self.env['MOCK_REMOTE'], 'upstream/main:refs/heads/upstream')
+        for name in ('upload-sync-tree.py', 'merge-sync-changelogs.py'):
+            script = Path('scripts') / name
+            (self.repo / script).write_bytes((ROOT / script).read_bytes())
         result = subprocess.run(['bash', '-c', SCRIPT], cwd=self.repo, env=self.env,
                                 text=True, capture_output=True)
         self.assertEqual(result.returncode == 0, success, result.stdout + result.stderr)
@@ -110,20 +110,34 @@ class SyncTests(unittest.TestCase):
         self.git('add', '--', path)
         return self.git('commit-tree', self.git('write-tree'), '-p', parent, '-m', 'test fixture')
 
-    def test_real_upstream_and_wasm(self):
-        expected_parents = 1 + (self.git('rev-list', '--count', 'HEAD..upstream/main') != '0')
+    def test_upstream_changelog_language_migration(self):
+        zh = '## v1.14.0(main)\n\n### Bug Fixes\n\n- 上游修复\n'
+        en = '## v1.14.0(main)\n\n### Bug Fixes\n\n- Upstream fix\n'
+        (self.repo / 'CHANGELOG.md').write_text(zh, encoding='utf-8')
+        self.git('rm', '-f', '--ignore-unmatch', '--', 'CHANGELOG.ZH-CN.md')
+        base = self.commit_tree(self.head, 'CHANGELOG_EN.md', en)
+        self.git('reset', '--hard', base)
+        (self.repo / 'CHANGELOG.md').write_text(zh + '- Fork 中文修复\n', encoding='utf-8')
+        self.git('add', '--', 'CHANGELOG.md')
+        ours = self.commit_tree(base, 'CHANGELOG_EN.md', en + '- Fork English fix\n')
+
+        self.git('reset', '--hard', base)
+        self.git('rm', '--', 'CHANGELOG_EN.md')
+        (self.repo / 'CHANGELOG.md').write_text(en.replace('1.14.0', '1.15.0'), encoding='utf-8')
+        self.git('add', '--', 'CHANGELOG.md')
+        translated = zh.replace('1.14.0', '1.15.0').replace('Bug Fixes', '问题修复')
+        theirs = self.commit_tree(base, 'CHANGELOG.ZH-CN.md', translated)
+
+        self.git('reset', '--hard', ours)
+        self.git('update-ref', 'refs/remotes/upstream/main', theirs)
         self.run_sync()
-        self.assertEqual(self.git('show', ':.github/workflows/sync.yaml'),
-                         self.git('show', 'HEAD:.github/workflows/sync.yaml'))
-        self.assertIn('1.13.0', self.git('show', ':worker/src/constants.ts'))
-        for path in ('CHANGELOG.md', 'CHANGELOG_EN.md'):
-            self.assertIn('v1.13.0(main)', self.git('show', f':{path}'))
-            self.assertIn('WASM', self.git('show', f':{path}'))
-        # Materialize merged index only in this disposable clone.
-        self.git('checkout-index', '-a', '-f')
-        self.git('apply', '--check', '.github/config/mail-parser-wasm-worker.patch')
-        self.assertEqual(Path(self.env['MOCK_LOG']).read_text().count('parents[]='),
-                         expected_parents)
+        self.assertEqual(self.git('ls-files', 'CHANGELOG_EN.md'), '')
+        self.assertIn('### Bug Fixes\n\n- Fork English fix', self.git('show', ':CHANGELOG.md'))
+        self.assertNotIn('Fork 中文修复', self.git('show', ':CHANGELOG.md'))
+        self.assertIn('### 问题修复\n\n- Fork 中文修复',
+                      self.git('show', ':CHANGELOG.ZH-CN.md'))
+        self.assertNotIn('Fork English fix', self.git('show', ':CHANGELOG.ZH-CN.md'))
+        self.assertEqual(Path(self.env['MOCK_LOG']).read_text().count('parents[]='), 2)
 
     def test_unchanged_upstream_heartbeat(self):
         self.git('update-ref', 'refs/remotes/upstream/main', self.head)
@@ -136,7 +150,8 @@ class SyncTests(unittest.TestCase):
 
     def test_local_only_tree_reproduces_original_422(self):
         self.git('update-ref', 'refs/remotes/upstream/main', self.head)
-        legacy_script = SCRIPT.replace('python3 scripts/upload-sync-tree.py', 'git write-tree')
+        legacy_script = SCRIPT.replace('python3 scripts/upload-sync-tree.py "$upstream_sha"',
+                                       'git write-tree')
         result = subprocess.run(['bash', '-c', legacy_script], cwd=self.repo, env=self.env,
                                 text=True, capture_output=True)
         self.assertNotEqual(result.returncode, 0)
@@ -198,6 +213,7 @@ class SyncTests(unittest.TestCase):
         for path in ('pr_agent.yml', 'sync-new.yml', 'docs_deploy.yml'):
             self.assertIn(f'review upstream change manually: .github/workflows/{path}',
                           result.stdout)
+        self.assertEqual(Path(self.env['MOCK_LOG']).read_text().count('/git/blobs'), 1)
 
     def test_protected_conflict(self):
         path = '.github/workflows/backend_deploy.yaml'
@@ -223,8 +239,8 @@ class SyncTests(unittest.TestCase):
         path = '.github/workflows/pr_agent.yml'
         (self.repo / path).write_text('unreviewed workflow change\n')
         self.git('add', '--', path)
-        result = subprocess.run(['python3', 'scripts/upload-sync-tree.py'], cwd=self.repo,
-                                env=self.env, text=True, capture_output=True)
+        result = subprocess.run(['python3', ROOT / 'scripts/upload-sync-tree.py', self.head],
+                                cwd=self.repo, env=self.env, text=True, capture_output=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('Workflow changes require manual review', result.stderr)
         self.assertFalse(Path(self.env['MOCK_LOG']).exists())

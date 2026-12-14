@@ -24,6 +24,7 @@ def api(resource, payload):
 
 
 def main():
+    upstream_sha, = sys.argv[1:]
     expected_tree = git('write-tree').decode().strip()
     base_tree = git('rev-parse', 'HEAD^{tree}').decode().strip()
     changed = git('diff', '--cached', '--no-renames', '--name-only', '-z').split(b'\0')
@@ -51,10 +52,17 @@ def main():
             raise RuntimeError(f'Unsupported staged mode {mode}: {name}')
         entries.append({'path': name, 'mode': mode, 'type': 'blob', 'sha': sha})
 
+    # GitHub forks share objects with upstream. Verify the resulting tree SHA
+    # after reusing blobs from the fetched upstream commit.
+    upstream_blobs = set()
+    for record in filter(None, git('ls-tree', '-r', '-z', upstream_sha).split(b'\0')):
+        _, kind, sha = record.split(b'\t', 1)[0].split()
+        if kind == b'blob':
+            upstream_blobs.add(sha.decode())
     uploaded = set()
     for entry in entries:
         sha = entry['sha']
-        if sha is None or sha in uploaded:
+        if sha is None or sha in uploaded or sha in upstream_blobs:
             continue
         content = base64.b64encode(git('cat-file', 'blob', sha)).decode('ascii')
         remote_sha = api('blobs', {'content': content, 'encoding': 'base64'})
@@ -65,7 +73,7 @@ def main():
     remote_tree = api('trees', {'base_tree': base_tree, 'tree': entries})
     if remote_tree != expected_tree:
         raise RuntimeError('Uploaded tree differs from staged merge; refusing commit')
-    print(f'Uploaded {len(uploaded)} blobs and {len(entries)} tree entries', file=sys.stderr)
+    print(f'Uploaded {len(uploaded)} local blobs for {len(entries)} tree entries', file=sys.stderr)
     print(remote_tree)
 
 

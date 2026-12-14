@@ -134,6 +134,7 @@ function sidebarGuide(): DefaultTheme.SidebarItem[] {
                 { text: '配置邮件转发', link: 'email-routing.md' },
                 { text: '配置发送邮件', link: 'config-send-mail' },
                 { text: '自动更新配置', link: 'actions/auto-update' },
+                { text: 'Fork 上游同步', link: 'actions/fork-upstream-sync' },
             ]
         },
         {
